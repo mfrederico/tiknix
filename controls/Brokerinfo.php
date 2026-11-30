@@ -167,6 +167,21 @@ class Brokerinfo extends Control {
     }
 
     /**
+     * GET /brokerinfo/viewpoint — where the Viewpoint analytics service is, for this project's app (its
+     * viewpoint plugin asks once and keeps the answer). Answered only when the project's OWNER has
+     * Viewpoint switched on; the service checks the same flag on every call it is sent.
+     */
+    public function viewpoint($params = []) {
+        [$key, $iid] = $this->requireBroker(); if (!$key) return;
+        $inst = Bean::load('instance', $iid);
+        if (!$inst->id) { Flight::jsonError('That project is gone.', 404); return; }
+        if (!Feature::isEnabled('viewpoint', (int) $inst->memberId)) { Flight::jsonError("Viewpoint is not switched on for this project's owner.", 403); return; }
+        $url = rtrim((string) ((\app\Sidecar\Registry::get('viewpoint') ?? [])['url'] ?? ''), '/');
+        if ($url === '') { Flight::jsonError('Viewpoint is not set up on this platform ([sidecar.viewpoint] url).', 503); return; }
+        Flight::jsonSuccess(['url' => $url, 'project' => (string) $inst->slug]);
+    }
+
+    /**
      * POST /brokerinfo/consentscan {host, pages: {visitor: [...]}} — the consent plugin asks for its page scan.
      * Only a domain of the project the key belongs to, one at a time: a browser on the QA host walks it (scripts/consent-scan.php)
      * and posts what it saw to that domain's /consent/scanresult.

@@ -32,6 +32,14 @@
             "installed_at": "2026-11-05T18:23:56+00:00",
             "hash": "sha256:93d691ff3a9431b6a960b7f8166bd387ffdce6e4f9ca30b55920953858cbfeda",
             "enabled_at": "2026-11-05T18:23:56+00:00"
+        },
+        "viewpoint": {
+            "version": "1.0.0",
+            "enabled": true,
+            "source": "control-plane catalog",
+            "installed_at": "2026-11-30T23:35:17+00:00",
+            "hash": "sha256:15db0431757de488db05cc9dcb1546bab3e48632fb2df4c6a17af3ff00cdb6e5",
+            "enabled_at": "2026-11-30T23:35:17+00:00"
         }
     },
     "connectors": {

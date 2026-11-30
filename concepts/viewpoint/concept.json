@@ -1,0 +1,63 @@
+{
+  "name": "viewpoint",
+  "version": "1.0.0",
+  "kind": "capability",
+  "icon": "cursor",
+  "title": "Viewpoint",
+  "blurb": "Page analytics the project keeps for itself: which pages people read and for how long, how far down they scroll, where they click, how the pointer moves, where they come in and leave, and the app's own events. Collected by the Tiknix Viewpoint service (no cookies, no IP addresses) and shown on the app's own Viewpoint page, for admins. Only visitors who said yes to Statistics are recorded, so it needs the Cookie consent plugin, asking. Needs Viewpoint switched on for the project's owner.",
+  "tags": [
+    "analytics",
+    "viewpoint",
+    "pageviews",
+    "clicks",
+    "heatmap",
+    "scroll-depth",
+    "events",
+    "statistics",
+    "service"
+  ],
+  "boot": "Tracker::boot",
+  "setup_url": "/viewpoint",
+  "requires": {
+    "concepts": [
+      "consent"
+    ],
+    "lib": [
+      "Chrome",
+      "Host",
+      "Paths",
+      "PermissionCache",
+      "SimpleCsrf",
+      "Ui"
+    ]
+  },
+  "provides": {
+    "controllers": [
+      "Viewpoint"
+    ],
+    "beans": [],
+    "capabilities": [
+      "web-analytics",
+      "click-tracking",
+      "scroll-depth",
+      "custom-events"
+    ]
+  },
+  "collect": {
+    "consent.services": [
+      {
+        "level": "PUBLIC",
+        "when": "Tracker::active",
+        "data": {
+          "services": {
+            "viewpoint.tiknix.com": {
+              "group": "analytics",
+              "name": "Viewpoint (Tiknix)",
+              "purpose": "Counts which pages are read, how far down, and where people click, so the site can be made better. No cookies, no IP address."
+            }
+          }
+        }
+      }
+    ]
+  }
+}

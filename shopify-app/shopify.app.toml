@@ -22,7 +22,9 @@ allowed_sources = [
 ]
 
 [auth]
-redirect_urls = [ ]
+# Core completes every store connection (controls/Connections.php builds the redirect from its own host) and pushes
+# the token to the project, so this is the one address, whatever domain a project's app is on.
+redirect_urls = [ "https://tiknix.com/connections/callback/shopify" ]
 
 [webhooks]
 api_version = "2026-07"

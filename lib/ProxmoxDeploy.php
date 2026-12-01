@@ -336,7 +336,10 @@ class ProxmoxDeploy {
             // Core is on the same bridge, so pin it in /etc/hosts: the code sync then
             // needs neither DNS nor the upstream gateway, and a tenant can always be
             // repaired from core even when its outbound path is broken.
-            . ' echo $CORE_IP $GIT_HOST >> /etc/hosts;'
+            // REPLACED, not appended: the first matching line wins, so an entry from before core
+            // moved (pd kept 173.231.12.84 after the move to 206.82.7.43) would win forever and
+            // updates would time out. The name has no spaces, so the bare sed address is safe.
+            . ' sed -i /$GIT_HOST/d /etc/hosts; echo $CORE_IP $GIT_HOST >> /etc/hosts;'
             // The vhost says DocumentRoot ${APACHE_DOCUMENT_ROOT}, which apache expands
             // from ITS environment at config-parse time. Rather than depend on the
             // container environment being populated, define it in apache's own config —

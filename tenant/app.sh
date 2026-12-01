@@ -33,7 +33,8 @@ APP_DIR=/srv/app
 say() { echo "== $*"; }
 
 say "core is $CORE_HOST at $CORE_IP"
-grep -q " $CORE_HOST\$" /etc/hosts || echo "$CORE_IP $CORE_HOST" >> /etc/hosts
+# replaced, not kept: an entry from before core moved would otherwise point at the old server for good
+grep -q "^$CORE_IP $CORE_HOST\$" /etc/hosts || { sed -i "/ $CORE_HOST\$/d" /etc/hosts; echo "$CORE_IP $CORE_HOST" >> /etc/hosts; }
 # capricorn on core is the proxy in front: requests arrive from $CORE_IP, and the name the
 # visitor asked for comes as X-Forwarded-Host, which the app believes from that address only
 # (app\Host — one app, several domains).

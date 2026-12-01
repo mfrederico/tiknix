@@ -101,3 +101,4 @@ conf/*.key
 
 # machine-local: a hard link to the host claude binary (~230 MB). See lib/ClaudeBinary.php.
 /bin/claude
+/shopify-app/.shopify/

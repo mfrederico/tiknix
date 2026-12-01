@@ -1,0 +1,28 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "35bdb0a6cf9aae04c8bd1b413405eff5"
+name = "tiknix"
+application_url = "https://tiknix.com"
+embedded = false
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_content,read_customers,read_files,read_metaobject_definitions,read_metaobjects,read_online_store_navigation,read_online_store_pages,read_product_feeds,read_product_listings,read_products,read_themes,shop_app:oauth,unauthenticated_read_bulk_operations,unauthenticated_read_content,unauthenticated_read_customers,unauthenticated_read_product_inventory,unauthenticated_read_product_listings,unauthenticated_read_product_tags,unauthenticated_write_bulk_operations,unauthenticated_write_customers,write_content,write_files,write_metaobject_definitions,write_metaobjects,write_online_store_navigation,write_online_store_pages,write_product_feeds,write_product_listings,write_products,write_theme_code,write_themes"
+optional_scopes = [ ]
+use_legacy_install_flow = false
+
+[network_access]
+# Required from 2026-12-08 for an app with write_themes (this one). Every server storefront code may load from
+# or send to: Tiknix itself and every app built on it (each project's own *.tiknix.com address, Viewpoint).
+# A Tiknix app on a custom domain that its storefront code calls is added here by name.
+# https://shopify.dev/docs/apps/build/security/storefront/declare-network-access
+allowed_sources = [
+  "https://tiknix.com",
+  "https://*.tiknix.com",
+]
+
+[auth]
+redirect_urls = [ ]
+
+[webhooks]
+api_version = "2026-07"

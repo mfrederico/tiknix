@@ -1,0 +1,15 @@
+# Installed by core (app\CorePin). Before PHP-FPM starts, bring this container's pins of core's
+# address (/etc/hosts and the pool's trusted proxy) up to date from DNS: see /usr/local/sbin/tiknix-core-pin.
+[Unit]
+Description=Tiknix: pin core's current address
+Wants=network-online.target
+After=network-online.target
+Before=php8.5-fpm.service nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tiknix-core-pin
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

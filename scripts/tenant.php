@@ -25,6 +25,8 @@
  *   php scripts/tenant.php --domains=SLUG
  *   php scripts/tenant.php --renew-certs                  renew custom domains' certificates due within
  *                                                         30 days (this machine's crontab, daily)
+ *   php scripts/tenant.php --core-pin=SLUG|all             keep a container's pins of core's address current
+ *                                                     (lib/CorePin.php): install the boot service and run it
  *   php scripts/tenant.php --status=SLUG
  *   php scripts/tenant.php --system=SLUG|all               system software its enabled plugins ask for (requires.system → TenantHost::SYSTEM_RECIPES: google-chrome, mosquitto)
  *   php scripts/tenant.php --terminal=SLUG|all             the app's builder terminal (runtime bin/terminal-bridge.php):
@@ -54,7 +56,7 @@ use app\TenantHost;
 $argvRest = [];
 $dd = array_search('--', $argv, true);
 if ($dd !== false) { $argvRest = array_slice($argv, $dd + 1); $argv = array_slice($argv, 0, $dd); $_SERVER['argv'] = $argv; }
-$o = getopt('', ['build-template', 'new-app:', 'name:', 'member:', 'create:', 'provision:', 'publish:', 'up:', 'ssh:', 'clitool:', 'task:', 'merge:', 'discard:', 'id:', 'root', 'status:', 'destroy:', 'yes', 'domain:', 'plan:', 'member:', 'out:', 'agent:', 'domain-add:', 'domain-remove:', 'domains:', 'renew-certs', 'share:', 'unshare:', 'terminal:', 'fixspace:', 'space:', 'resolve:', 'browser:', 'browser-stop:', 'system:', 'audit:', 'browser-mcp:', 'connector:', 'bind:', 'handoff-finish:', 'handoff-pending', 'your-ai:']);
+$o = getopt('', ['build-template', 'new-app:', 'name:', 'member:', 'create:', 'provision:', 'publish:', 'up:', 'ssh:', 'clitool:', 'task:', 'merge:', 'discard:', 'id:', 'root', 'status:', 'destroy:', 'yes', 'domain:', 'plan:', 'member:', 'out:', 'agent:', 'domain-add:', 'domain-remove:', 'domains:', 'renew-certs', 'core-pin:', 'share:', 'unshare:', 'terminal:', 'fixspace:', 'space:', 'resolve:', 'browser:', 'browser-stop:', 'system:', 'audit:', 'browser-mcp:', 'connector:', 'bind:', 'handoff-finish:', 'handoff-pending', 'your-ai:']);
 
 function done(array $r, string $what): void {
     if (!empty($r['steps'])) foreach ($r['steps'] as $s) echo "  {$s}\n";
@@ -157,6 +159,12 @@ if (isset($o['handoff-finish'])) {
 // Other domains, each its own site in the project's container (lib/TenantDomains.php).
 if (isset($o['domain-add']))    { done(\app\TenantDomains::add(inst($o['domain-add']), domain($o)), 'domain ' . domain($o) . ' for ' . $o['domain-add']); exit(0); }
 if (isset($o['domain-remove'])) { done(\app\TenantDomains::remove(inst($o['domain-remove']), domain($o)), 'domain ' . domain($o) . ' removed from ' . $o['domain-remove']); exit(0); }
+// The service that keeps a container's pins of core's address current (lib/CorePin.php): one app, or every one.
+if (isset($o['core-pin'])) {
+    $lines = $o['core-pin'] === 'all' ? \app\CorePin::sweep() : [$o['core-pin'] . ': ' . \app\CorePin::install(inst($o['core-pin']))];
+    foreach ($lines as $l) echo $l, "\n";
+    exit(array_filter($lines, fn($l) => str_starts_with($l, 'ERROR')) ? 1 : 0);
+}
 if (isset($o['renew-certs'])) { echo '[' . date('c') . "]\n"; done(\app\TenantDomains::renewAll(), 'certificate renewal'); exit(0); }
 if (isset($o['domains'])) {
     $i = inst($o['domains']);

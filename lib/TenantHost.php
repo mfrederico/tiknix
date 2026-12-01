@@ -663,6 +663,9 @@ class TenantHost {
         $script .= (string) file_get_contents(self::APP_SH);
         [$code, $out] = self::ssh($inst, 'root', 'bash -s', $script, 1800);
         if ($code !== 0) return ['ok' => false, 'exit' => $code, 'output' => $out, 'error' => "app.sh exited {$code} in {$inst->ctIp}"];
+        // its pins of core's address kept current from now on: at every boot, and by core when it moves (app\CorePin)
+        try { $out .= "\ncore-pin: " . CorePin::install($inst, $coreIp); }
+        catch (\Throwable $e) { return ['ok' => false, 'exit' => $code, 'output' => $out, 'error' => 'the app is up, its core-pin service is not: ' . $e->getMessage()]; }
         $t = self::terminal($inst);
         if (!$t['ok']) return ['ok' => false, 'exit' => $code, 'output' => $out, 'error' => 'the app is up, its builder terminal is not: ' . $t['error']];
         $out .= "\nterminal: " . implode('; ', $t['steps'] ?? []);

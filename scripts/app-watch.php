@@ -11,7 +11,11 @@ new \app\Bootstrap();
 $lock = fopen(dirname(__DIR__) . '/log/app-watch.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) exit(0);   // the last run is still at it (a restart waits for the app)
 
-foreach (\app\AppWatch::run() as $line) {
+// core's own address moved: every app container's pins of it are rewritten now, not at its next boot (app\CorePin)
+try { $pinned = \app\CorePin::sweepIfMoved(); }
+catch (\Throwable $e) { $pinned = ['ERROR core-pin: ' . $e->getMessage()]; }
+
+foreach (array_merge($pinned, \app\AppWatch::run()) as $line) {
     if (str_starts_with($line, 'ERROR')) fwrite(STDERR, date('c') . " {$line}\n");
     else echo date('c') . " {$line}\n";
 }

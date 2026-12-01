@@ -58,7 +58,7 @@ class TenantDomains {
         $tls = self::ensureCert($d);
         if (!$tls['ok']) return ['ok' => false, 'error' => $tls['error'], 'steps' => $steps];
         $steps[] = 'TLS: ' . $tls['step'];
-        $steps[] = 'www: ' . self::wwwCert($d);
+        $steps[] = 'www: ' . self::www($inst, $d);
 
         // 3) the app: its own config and database
         [$code, $out] = TenantHost::ssh($inst, 'app', 'cd /srv/app && php scripts/clitool.php --host-add=' . escapeshellarg($d) . ' 2>&1', null, 600);
@@ -85,6 +85,11 @@ class TenantDomains {
         $steps = [];
         if (!ProxmoxDeploy::removeProxy($d)) return ['ok' => false, 'error' => 'could not remove ' . ProxmoxDeploy::proxyPath($d)];
         $steps[] = "routing: {$d} no longer reaches {$inst->slug}";
+        // its www. route (TenantDomains::www), when it is this app's
+        if (self::proxyOwner('www.' . $d) === (string) $inst->ctIp) {
+            if (!ProxmoxDeploy::removeProxy('www.' . $d)) return ['ok' => false, 'error' => 'could not remove ' . ProxmoxDeploy::proxyPath('www.' . $d), 'steps' => $steps];
+            $steps[] = "routing: www.{$d} no longer reaches {$inst->slug}";
+        }
         [$code, $out] = TenantHost::ssh($inst, 'app', 'cd /srv/app && php scripts/clitool.php --host-remove=' . escapeshellarg($d) . ' --yes 2>&1', null, 120);
         if ($code !== 0) return ['ok' => false, 'error' => "the app did not remove {$d}: " . trim($out), 'steps' => $steps];
         $steps[] = 'app: ' . trim((string) preg_replace('/^# /m', '', $out));
@@ -97,19 +102,24 @@ class TenantDomains {
     }
 
     /**
-     * A certificate for www.<domain> too, when www already points here: visitors type it, and the app sends it to the
-     * domain itself (app\Host, a 301) — but only past a certificate that names it. Reached by the same route (the proxy
-     * finds the app by the name without www.). Not pointed here: said, not an error — the domain is what was asked for.
+     * www.<domain> too, when it already points here: visitors type it, and the app sends it to the domain itself
+     * (app\Host, a 301). That needs a route to the app (capricorn finds an app by the full name, so www. has its own
+     * proxy file) and a certificate that names it. Not pointed here: said, not an error — the domain is what was asked for.
      * @return string what happened, for the steps
      */
-    public static function wwwCert(string $d): string {
+    public static function www(object $inst, string $d): string {
         $w = 'www.' . $d;
         $ours = self::ourAddress();
         $ip = gethostbyname($w);
-        if ($ip === $w) return "{$w} has no DNS record; give it a CNAME to {$d} (or an A record for {$ours}) and add the domain again to cover it";
+        if ($ip === $w) return "{$w} has no DNS record; give it a CNAME to {$d} (or an A record for {$ours}); it is covered the day after it points here (the daily certificate run)";
         if ($ip !== $ours) return "{$w} points at {$ip}, not here ({$ours}): not covered";
+        $owner = self::proxyOwner($w);
+        if ($owner !== '' && $owner !== (string) $inst->ctIp) return "FAILED: {$w} is already routed to {$owner} (" . ProxmoxDeploy::proxyPath($w) . ')';
         $c = self::ensureCert($w);
-        return $c['ok'] ? $c['step'] . " — it redirects to {$d}" : "FAILED: " . $c['error'];
+        if (!$c['ok']) return 'FAILED: ' . $c['error'];
+        $r = ProxmoxDeploy::writeProxy($w, (string) $inst->ctIp);
+        if (!$r['ok']) return 'FAILED: ' . $r['error'];
+        return $c['step'] . "; routed to {$inst->slug}, which redirects it to {$d}";
     }
 
     /** This server's public address: what its own [app] baseurl host resolves to. */
@@ -182,10 +192,17 @@ class TenantDomains {
         foreach ($rows as $inst) {
             foreach (self::of($inst) as $d) {
                 $r = self::ensureCert($d);
-                if ($r['ok']) { $steps[] = "{$inst->slug} {$d}: {$r['step']}"; continue; }
-                $failed[] = "{$inst->slug} {$d}";
-                $steps[] = "{$inst->slug} {$d}: FAILED — {$r['error']}";
-                error_log("ERROR TenantDomains::renewAll: {$d} ({$inst->slug}): {$r['error']}");
+                if ($r['ok']) $steps[] = "{$inst->slug} {$d}: {$r['step']}";
+                else {
+                    $failed[] = "{$inst->slug} {$d}";
+                    $steps[] = "{$inst->slug} {$d}: FAILED — {$r['error']}";
+                    error_log("ERROR TenantDomains::renewAll: {$d} ({$inst->slug}): {$r['error']}");
+                }
+                // its www. name: renewed, or taken on the day its owner points it here (no one has to add the domain again)
+                if (str_starts_with($d, 'www.')) continue;
+                $w = self::www($inst, $d);
+                $steps[] = "{$inst->slug} www.{$d}: {$w}";
+                if (str_starts_with($w, 'FAILED')) { $failed[] = "{$inst->slug} www.{$d}"; error_log("ERROR TenantDomains::renewAll: www.{$d} ({$inst->slug}): {$w}"); }
             }
         }
         if (!$steps) $steps[] = 'no custom domains';

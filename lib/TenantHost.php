@@ -697,11 +697,13 @@ class TenantHost {
      */
     public const DEFAULT_PLUGINS = ['consent', 'googleanalytics', 'viewpoint'];
 
-    private static function defaultPlugins(object $inst): string {
+    /** Also for an app made before a plugin joined the list: one it already has is enabled (if it is not), never installed again. */
+    public static function defaultPlugins(object $inst): string {
         $done = [];
         foreach (self::DEFAULT_PLUGINS as $name) {
-            [$c, $o] = self::ssh($inst, 'app', 'cd /srv/app && php scripts/clitool.php --concept-install=' . escapeshellarg($name)
-                . ' && php scripts/clitool.php --concept-enable=' . escapeshellarg($name), null, 300);
+            $n = escapeshellarg($name);
+            [$c, $o] = self::ssh($inst, 'app', 'cd /srv/app && { test -d concepts/' . $n . ' || php scripts/clitool.php --concept-install=' . $n
+                . '; } && php scripts/clitool.php --concept-enable=' . $n, null, 300);
             if ($c !== 0 || !str_contains((string) $o, "concept '{$name}' enabled")) {
                 $why = mb_substr(trim((string) $o), -300);
                 \Flight::get('log')?->error("TenantHost: {$inst->slug} was set up without the {$name} plugin: {$why}");

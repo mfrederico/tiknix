@@ -682,7 +682,37 @@ class TenantHost {
             try { $out .= "\nbroker: " . BrokerService::ensureContainerConfig($inst, (int) $inst->memberId); }
             catch (\RuntimeException $e) { return ['ok' => false, 'exit' => $code, 'output' => $out, 'error' => 'the app is up, its broker key is not: ' . $e->getMessage()]; }
         }
+        $out .= "\nplugins: " . self::defaultPlugins($inst);
         return ['ok' => true, 'exit' => $code, 'output' => $out, 'error' => ''];
+    }
+
+    /**
+     * The plugins every new app starts with, in order (each needs the one before it): cookie consent, Google Analytics
+     * (dormant until a Measurement ID is connected), Viewpoint (page analytics and heat maps for the app's admins; it
+     * records nobody until consent asks). Installed from the catalog over the broker key just written, enabled, and
+     * committed in the app as Tiknix.
+     *
+     * A plugin that will not install is an ERROR in the log and in the setup output, and the app is still handed over:
+     * the app works without it, and the same command installs it later. It is not silent, and it is not a failed project.
+     */
+    public const DEFAULT_PLUGINS = ['consent', 'googleanalytics', 'viewpoint'];
+
+    private static function defaultPlugins(object $inst): string {
+        $done = [];
+        foreach (self::DEFAULT_PLUGINS as $name) {
+            [$c, $o] = self::ssh($inst, 'app', 'cd /srv/app && php scripts/clitool.php --concept-install=' . escapeshellarg($name)
+                . ' && php scripts/clitool.php --concept-enable=' . escapeshellarg($name), null, 300);
+            if ($c !== 0 || !str_contains((string) $o, "concept '{$name}' enabled")) {
+                $why = mb_substr(trim((string) $o), -300);
+                \Flight::get('log')?->error("TenantHost: {$inst->slug} was set up without the {$name} plugin: {$why}");
+                $done[] = "{$name} FAILED ({$why}) — install it later: tenant.php --clitool={$inst->slug} -- --concept-install={$name}, then --concept-enable={$name}";
+                break;   // the next one needs this one
+            }
+            $done[] = $name;
+        }
+        [$c, $o] = self::ssh($inst, 'app', 'cd /srv/app && git add -A concepts concepts.lock AGENTS.md && git -c user.name=Tiknix -c user.email=noreply@tiknix.com commit -q -m '
+            . escapeshellarg('Default plugins: ' . implode(', ', array_filter($done, fn($d) => !str_contains($d, 'FAILED')))) . ' || true', null, 60);
+        return implode(', ', $done);
     }
 
     /** Serve https://<domain> from the tenant (capricorn's proxy file; TLS per ProxmoxDeploy). */

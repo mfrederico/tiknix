@@ -234,10 +234,12 @@ class Connections extends Control {
             return;
         }
         try {
-            $rows = \app\ConnectorPush::ask((int) $inst->id, '/connectorapi/list')['connections'] ?? null;
-            if (!is_array($rows)) throw new \RuntimeException("{$inst->slug}'s /connectorapi/list answered without a connections list.");
+            // from EVERY domain of the app: each keeps its own connections (serenitygemstones.com's PayPal is not the main domain's)
+            $rows = \app\ConnectorPush::listAll((int) $inst->id);
+            $manySites = count(array_unique(array_column($rows, 'site'))) > 1 || count(\app\ConnectorPush::sites((int) $inst->id)) > 1;
             foreach ($rows as $c) {
                 $byType[(string) $c['connector']][] = [
+                    'site' => (string) $c['site'], 'showSite' => $manySites,
                     'id' => (int) $c['id'], 'environment' => (string) $c['environment'], 'name' => (string) $c['name'],
                     'eid' => '', 'url' => (string) $c['url'], 'enabled' => (bool) $c['enabled'], 'revoked' => (bool) $c['revoked'],
                     // the app's own page has these; its list door gives metadata only
@@ -885,7 +887,7 @@ class Connections extends Control {
         $id = \app\ConnectorPush::push((int) $claims['instance_id'], $type, $env, $payload, (string) ($claims['site'] ?? ''));
         // A provider whose app is the platform's: remember which company went to which project (no token) —
         // its webhooks name only the company, and the project may renew only what it connected.
-        if (\app\ConnectorRoutes::routed($type)) \app\ConnectorRoutes::record((int) $claims['instance_id'], $type, $env, (string) ($payload['external_eid'] ?? ''), $id);
+        if (\app\ConnectorRoutes::routed($type)) \app\ConnectorRoutes::record((int) $claims['instance_id'], $type, $env, (string) ($payload['external_eid'] ?? ''), $id, (string) ($claims['site'] ?? ''));
         return $id;
     }
 
@@ -944,16 +946,17 @@ class Connections extends Control {
         if (!$inst) { $this->jsonError('Instance not found.', 404); return null; }
         $cid = (int)$this->getParam('cid', 0);
         if ($cid <= 0) { $this->jsonError('Connection not found', 404); return null; }
-        return [(int)$inst->id, $cid];
+        // the domain whose connection it is: a connection id is only that domain's (ConnectorPush refuses one not the project's)
+        return [(int)$inst->id, $cid, strtolower(trim((string)$this->getParam('site', '')))];
     }
 
-    /** POST /connections/disconnect — remove a connection, through the app's own door. */
+    /** POST /connections/disconnect — remove a connection, through the app's own door, on the domain it belongs to. */
     public function disconnect($params = []): void {
         if (!$this->requireLogin()) return;
         if (!$this->validateCSRF()) return;
         if (($t = $this->hubTarget()) === null) return;
-        [$iid, $cid] = $t;
-        try { \app\ConnectorPush::ask($iid, '/connectorapi/disconnect', ['id' => $cid]); }
+        [$iid, $cid, $site] = $t;
+        try { \app\ConnectorPush::ask($iid, '/connectorapi/disconnect', ['id' => $cid], $site); }
         catch (\RuntimeException $e) { $this->jsonError($e->getMessage(), 502); return; }
         $this->jsonSuccess([], 'Disconnected');
     }

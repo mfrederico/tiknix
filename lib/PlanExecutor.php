@@ -70,7 +70,8 @@ class PlanExecutor {
      */
     private function connectedNow(): array {
         $id = (int) $this->tenant->id;
-        $rows = CoreDb::with(fn() => \app\ConnectorPush::ask($id, '/connectorapi/list')['connections'] ?? null, false);
+        // every domain of the app: a connection on mattsbreadstore.com is one the app has, even if its main domain has none
+        $rows = CoreDb::with(fn() => \app\ConnectorPush::listAll($id), false);
         if (!is_array($rows)) {
             error_log("WARNING PlanExecutor: could not ask {$this->slug} what it is connected to: " . CoreDb::lastError());
             return [];

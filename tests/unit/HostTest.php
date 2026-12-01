@@ -96,6 +96,35 @@ class HostTest extends TestCase {
         $this->assertStringContainsString('stranger.example.com.ini', Host::fellBack());
     }
 
+    /**
+     * www. of one of the app's own domains is the same site at its proper name (Bootstrap sends a 301 there): never the
+     * main site, which in an app serving many businesses would be another business's.
+     */
+    public function testWwwOfAnAddedDomainIsSentToThatDomain(): void {
+        $this->asWeb(['HTTP_HOST' => 'www.client1.example.com', 'REMOTE_ADDR' => '203.0.113.9']);
+        Host::configFile($this->app);
+        $this->assertSame('client1.example.com', Host::redirect());
+    }
+
+    public function testWwwOfTheMainDomainIsSentToTheMainDomain(): void {
+        $this->asWeb(['HTTP_HOST' => 'www.main.example.com', 'REMOTE_ADDR' => '203.0.113.9']);
+        Host::configFile($this->app);
+        $this->assertSame('main.example.com', Host::redirect());
+    }
+
+    public function testWwwOfADomainTheAppDoesNotHaveIsNotRedirected(): void {
+        $this->asWeb(['HTTP_HOST' => 'www.stranger.example.com', 'REMOTE_ADDR' => '203.0.113.9']);
+        $this->assertSame($this->app . '/conf/config.ini', Host::configFile($this->app));
+        $this->assertSame('', Host::redirect(), 'not this app\'s domain: the main site, as before, not a redirect somewhere else');
+    }
+
+    public function testAWwwDomainSetUpOfItsOwnIsServedNotRedirected(): void {
+        file_put_contents($this->app . '/conf/hosts/www.client1.example.com.ini', "[app]\nbaseurl = \"https://www.client1.example.com\"\n");
+        $this->asWeb(['HTTP_HOST' => 'www.client1.example.com', 'REMOTE_ADDR' => '203.0.113.9']);
+        $this->assertSame($this->app . '/conf/hosts/www.client1.example.com.ini', Host::configFile($this->app));
+        $this->assertSame('', Host::redirect());
+    }
+
     /** Host reads PHP_SAPI for web vs CLI; this seam runs its web branch. */
     private function asWeb(array $server): void {
         $_SERVER = array_merge($this->server, $server);

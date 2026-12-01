@@ -58,6 +58,7 @@ class TenantDomains {
         $tls = self::ensureCert($d);
         if (!$tls['ok']) return ['ok' => false, 'error' => $tls['error'], 'steps' => $steps];
         $steps[] = 'TLS: ' . $tls['step'];
+        $steps[] = 'www: ' . self::wwwCert($d);
 
         // 3) the app: its own config and database
         [$code, $out] = TenantHost::ssh($inst, 'app', 'cd /srv/app && php scripts/clitool.php --host-add=' . escapeshellarg($d) . ' 2>&1', null, 600);
@@ -93,6 +94,22 @@ class TenantDomains {
         if (!$m['ok']) return ['ok' => false, 'error' => "{$d} is removed, but the broker's listeners were not updated: " . $m['error'], 'steps' => $steps];
         $steps[] = 'its certificate, if it has one, is left to expire in ' . self::CERT_DIR;
         return ['ok' => true, 'steps' => $steps];
+    }
+
+    /**
+     * A certificate for www.<domain> too, when www already points here: visitors type it, and the app sends it to the
+     * domain itself (app\Host, a 301) — but only past a certificate that names it. Reached by the same route (the proxy
+     * finds the app by the name without www.). Not pointed here: said, not an error — the domain is what was asked for.
+     * @return string what happened, for the steps
+     */
+    public static function wwwCert(string $d): string {
+        $w = 'www.' . $d;
+        $ours = self::ourAddress();
+        $ip = gethostbyname($w);
+        if ($ip === $w) return "{$w} has no DNS record; give it a CNAME to {$d} (or an A record for {$ours}) and add the domain again to cover it";
+        if ($ip !== $ours) return "{$w} points at {$ip}, not here ({$ours}): not covered";
+        $c = self::ensureCert($w);
+        return $c['ok'] ? $c['step'] . " — it redirects to {$d}" : "FAILED: " . $c['error'];
     }
 
     /** This server's public address: what its own [app] baseurl host resolves to. */

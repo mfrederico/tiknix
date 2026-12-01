@@ -62,21 +62,24 @@ class QuickbooksWebhook {
         $byCompany = [];
         foreach ($changes as $c) $byCompany[(string) $c['company']][] = array_diff_key($c, ['company' => 1]);
         foreach ($byCompany as $company => $list) {
-            $projects = ConnectorRoutes::forCompany(self::CONNECTOR, (string) $company);
-            if (!$projects) { $lines[] = "company {$company}: no project connected it — " . count($list) . ' change(s) dropped'; continue; }
-            foreach ($projects as $iid) {
+            $routes = ConnectorRoutes::forCompany(self::CONNECTOR, (string) $company);
+            if (!$routes) { $lines[] = "company {$company}: no project connected it — " . count($list) . ' change(s) dropped'; continue; }
+            foreach ($routes as $route) {
+                // to the DOMAIN of the project that connected the company: each domain keeps its own connections and pipelines
+                $iid = $route['instance']; $site = $route['site'];
+                $where = "project {$iid}" . ($site !== '' ? " ({$site})" : '');
                 try {
-                    $r = $ask($iid, '/connectorapi/event', ['connector' => self::CONNECTOR, 'company' => (string) $company, 'changes' => $list]);
+                    $r = $ask($iid, '/connectorapi/event', ['connector' => self::CONNECTOR, 'company' => (string) $company, 'changes' => $list], $site);
                     $d = (array) ($r['data'] ?? $r);
                     if (array_key_exists('known', $d) && !$d['known']) {
-                        ConnectorRoutes::forget($iid, self::CONNECTOR, (string) $company);
-                        $lines[] = "company {$company} → project {$iid}: it no longer has that company — forgotten";
+                        ConnectorRoutes::forget($iid, self::CONNECTOR, (string) $company, $site);
+                        $lines[] = "company {$company} → {$where}: it no longer has that company — forgotten";
                     } else {
                         $what = implode(', ', array_map(fn($c) => ($c['entity'] ?? '?') . ' ' . ($c['id'] ?? '') . ' ' . strtolower((string) ($c['operation'] ?? '')), array_slice($list, 0, 6)));
-                        $lines[] = "company {$company} → project {$iid}: " . count($list) . " change(s) ({$what}), " . (int) ($d['fired'] ?? 0) . ' pipeline run(s) started';
+                        $lines[] = "company {$company} → {$where}: " . count($list) . " change(s) ({$what}), " . (int) ($d['fired'] ?? 0) . ' pipeline run(s) started';
                     }
                 } catch (\Throwable $e) {
-                    $lines[] = "company {$company} → project {$iid}: ERROR " . $e->getMessage();
+                    $lines[] = "company {$company} → {$where}: ERROR " . $e->getMessage();
                 }
             }
         }

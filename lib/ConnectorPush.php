@@ -57,27 +57,13 @@ class ConnectorPush {
             throw new \RuntimeException('ConnectorPush: refusing to push an empty credential for ' . $connector . '.');
         }
 
-        $target = self::target($instanceId);
-        $site = strtolower(trim($site));
-        if ($site !== '' && $site !== strtolower((string) parse_url($target['url'], PHP_URL_HOST))) {
-            $inst = Bean::load('instance', $instanceId);
-            $domains = \Model_Instance::tenantRow($inst) ? array_map('strtolower', DomainCerts::domainsOf($inst)) : [];
-            if (!in_array($site, $domains, true)) {
-                throw new \RuntimeException("ConnectorPush: {$site} is not one of {$inst->slug}'s domains, so the {$connector} connection was not sent there.");
-            }
-            // the same app answers on every one of its domains, with the same broker key (its conf/broker.ini)
-            $target['url'] = 'https://' . $site;
-            // ...through this platform's own proxy, not public DNS: a custom domain whose DNS is wrong or still moving
-            // (serenitygemstones.com pointed at the old server for days) must still get its token. Same name, same TLS.
-            $target['via'] = TenantDomains::ourAddress();
-            if ($target['via'] === '') throw new \RuntimeException('ConnectorPush: this platform cannot resolve its own address ([app] baseurl), so ' . $site . ' could not be reached through it.');
-        }
+        $target = self::at($instanceId, $site);
 
         $res = self::post($target['url'] . self::PATH, $target['key'], [
             'connector'   => $connector,
             'environment' => $env,
             'payload'     => $payload,
-        ], (string) ($target['via'] ?? ''));
+        ], $target['via']);
 
         $id = (int) ($res['data']['id'] ?? 0);
         if ($id <= 0) {
@@ -99,13 +85,63 @@ class ConnectorPush {
     }
 
     /**
-     * Ask the app one of its own connector doors (/connectorapi/list, /connectorapi/disconnect)
-     * with its broker key. The decoded answer, or a RuntimeException saying what went wrong.
+     * Ask the app one of its own connector doors (/connectorapi/list, /connectorapi/disconnect, /connectorapi/event)
+     * with its broker key, ON ONE OF ITS DOMAINS ($site; '' = the main one): each domain answers about its own
+     * connections only. The decoded answer, or a RuntimeException saying what went wrong.
      */
-    public static function ask(int $instanceId, string $path, array $body = []): array {
+    public static function ask(int $instanceId, string $path, array $body = [], string $site = ''): array {
         if (!preg_match('#^/connectorapi/[a-z]+$#', $path)) throw new \RuntimeException("ConnectorPush: {$path} is not a connector door.");
-        $target = self::target($instanceId);
-        return self::post($target['url'] . $path, $target['key'], $body);
+        $target = self::at($instanceId, $site);
+        return self::post($target['url'] . $path, $target['key'], $body, $target['via']);
+    }
+
+    /**
+     * The domains a project's app answers on, main first: each keeps its own connections (app\Host). One for an
+     * app with no added domains.
+     * @return string[]
+     */
+    public static function sites(int $instanceId): array {
+        $inst = Bean::load('instance', $instanceId);
+        if (!$inst->id) throw new \RuntimeException('ConnectorPush: no instance ' . $instanceId . '.');
+        if (!\Model_Instance::tenantRow($inst)) return [strtolower((string) parse_url(self::target($instanceId)['url'], PHP_URL_HOST))];
+        return array_values(array_unique(array_map('strtolower', DomainCerts::domainsOf($inst))));
+    }
+
+    /**
+     * Every connection of a project, from every one of its domains, each row with its `site`. A domain that cannot
+     * be asked throws, naming it: a list missing one domain's connections would read as "not connected" there.
+     * @return array<int, array>
+     */
+    public static function listAll(int $instanceId): array {
+        $out = [];
+        foreach (self::sites($instanceId) as $site) {
+            $rows = self::ask($instanceId, '/connectorapi/list', [], $site)['connections'] ?? null;
+            if (!is_array($rows)) throw new \RuntimeException("ConnectorPush: {$site}'s /connectorapi/list answered without a connections list.");
+            foreach ($rows as $r) $out[] = ['site' => $site] + (array) $r;
+        }
+        return $out;
+    }
+
+    /**
+     * Where to reach a project on one of its domains, and with which key. $site '' or the main domain: target() as
+     * it is. Another of the project's domains: that domain, through this platform's own proxy rather than public
+     * DNS — a custom domain whose DNS is wrong or still moving (serenitygemstones.com pointed at the old server for
+     * days) must still be reached. The same app answers on every domain with the same broker key. A domain that is
+     * not the project's is refused: it would hand a credential or an event to somebody else's server.
+     * @return array{url:string, key:string, how:string, via:string}
+     */
+    private static function at(int $instanceId, string $site): array {
+        $target = self::target($instanceId) + ['via' => ''];
+        $site = strtolower(trim($site));
+        if ($site === '' || $site === strtolower((string) parse_url($target['url'], PHP_URL_HOST))) return $target;
+        if (!in_array($site, self::sites($instanceId), true)) {
+            $inst = Bean::load('instance', $instanceId);
+            throw new \RuntimeException("ConnectorPush: {$site} is not one of {$inst->slug}'s domains, so nothing was sent there.");
+        }
+        $target['url'] = 'https://' . $site;
+        $target['via'] = TenantDomains::ourAddress();
+        if ($target['via'] === '') throw new \RuntimeException('ConnectorPush: this platform cannot resolve its own address ([app] baseurl), so ' . $site . ' could not be reached through it.');
+        return $target;
     }
 
     /**

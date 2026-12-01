@@ -46,7 +46,7 @@ class QuickbooksRoutingTest extends ConceptsTestCase {
         ConnectorRoutes::record(93, 'quickbooks', 'production', '9130', 1);     // serenity
         ConnectorRoutes::record(200, 'quickbooks', 'production', '9130', 4);    // the same company in a second project
         $sent = [];
-        $ask = function (int $iid, string $path, array $body) use (&$sent) { $sent[] = [$iid, $body['company'], count($body['changes'])]; return ['data' => ['known' => $iid !== 200, 'fired' => 1]]; };
+        $ask = function (int $iid, string $path, array $body, string $site = '') use (&$sent) { $sent[] = [$iid, $body['company'], count($body['changes'])]; return ['data' => ['known' => $iid !== 200, 'fired' => 1]]; };
         $lines = QuickbooksWebhook::forward([
             ['company' => '4620', 'entity' => 'Invoice', 'id' => '1', 'operation' => 'Create', 'at' => ''],
             ['company' => '9130', 'entity' => 'Payment', 'id' => '2', 'operation' => 'Create', 'at' => ''],
@@ -54,7 +54,37 @@ class QuickbooksRoutingTest extends ConceptsTestCase {
             ['company' => '5555', 'entity' => 'Invoice', 'id' => '4', 'operation' => 'Create', 'at' => ''],
         ], $ask);
         $this->assertSame([[137, '4620', 2], [93, '9130', 1], [200, '9130', 1]], $sent, 'the bakery gets both of its changes, serenity\'s company goes to both its projects');
-        $this->assertSame([93], ConnectorRoutes::forCompany('quickbooks', '9130'), 'project 200 said it no longer has that company: forgotten');
+        $this->assertSame([['instance' => 93, 'site' => '']], ConnectorRoutes::forCompany('quickbooks', '9130'), 'project 200 said it no longer has that company: forgotten');
         $this->assertStringContainsString('company 5555: no project connected it', implode("\n", $lines));
+    }
+
+    /**
+     * One app, many domains (the SaaS case): a company connected on mattsbreadstore.com lives in THAT domain's connections, so
+     * its changes go there. Sent to the main domain it would answer "not mine", the route would be forgotten, and the
+     * company's hourly renewals with it.
+     */
+    public function testACompanyConnectedOnAnotherDomainOfTheAppGetsItsChangesThere(): void {
+        ConnectorRoutes::record(137, 'quickbooks', 'production', '7777', 3, 'MattsBreadStore.com');   // on the shop's own domain
+        ConnectorRoutes::record(137, 'quickbooks', 'production', '8888', 4);                          // on the main domain
+        $this->assertSame([['instance' => 137, 'site' => 'mattsbreadstore.com']], ConnectorRoutes::forCompany('quickbooks', '7777'));
+        $this->assertTrue(ConnectorRoutes::allows(137, 'quickbooks', '7777'), 'renewals: the project connected it, on whichever domain');
+
+        $sent = [];
+        $ask = function (int $iid, string $path, array $body, string $site = '') use (&$sent) {
+            $sent[] = [$iid, $site, $body['company']];
+            return ['data' => ['known' => true, 'fired' => 1]];
+        };
+        $lines = QuickbooksWebhook::forward([
+            ['company' => '7777', 'entity' => 'Invoice', 'id' => '1', 'operation' => 'Update', 'at' => ''],
+            ['company' => '8888', 'entity' => 'Invoice', 'id' => '2', 'operation' => 'Update', 'at' => ''],
+        ], $ask);
+        $this->assertSame([[137, 'mattsbreadstore.com', '7777'], [137, '', '8888']], $sent);
+        $this->assertStringContainsString('project 137 (mattsbreadstore.com)', implode("\n", $lines));
+
+        // the same company on two domains of the project: one domain letting go of it keeps the other's route
+        ConnectorRoutes::record(137, 'quickbooks', 'production', '7777', 5);
+        ConnectorRoutes::forget(137, 'quickbooks', '7777', 'mattsbreadstore.com');
+        $this->assertSame([['instance' => 137, 'site' => '']], ConnectorRoutes::forCompany('quickbooks', '7777'));
+        $this->assertTrue(ConnectorRoutes::allows(137, 'quickbooks', '7777'));
     }
 }

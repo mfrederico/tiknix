@@ -58,7 +58,8 @@ $isConnected = function (array $card): bool {
       foreach ($__card['connections'] as $__cn) {
           if (empty($__cn['enabled']) || !empty($__cn['revoked'])) continue;
           $__live[] = ['key' => (string) $__card['key'], 'label' => (string) $__card['label'], 'category' => (string) ($__card['category'] ?? ''),
-                       'account' => (string) ($__cn['name'] ?? $__cn['eid'] ?? ''), 'env' => (string) $__cn['environment'],
+                       'account' => trim((string) ($__cn['name'] ?? $__cn['eid'] ?? '') . (!empty($__cn['showSite']) ? ' · ' . $__cn['site'] : ''), ' ·'),
+                       'env' => (string) $__cn['environment'],
                        'state' => !empty($__cn['lastError']) ? 'attention' : 'ok'];
       }
   }
@@ -180,6 +181,9 @@ $isConnected = function (array $card): bool {
                       <div class="d-flex align-items-center justify-content-between gap-2">
                         <div class="small">
                           <span class="badge bg-<?= $envBadge[$env] ?? 'secondary' ?>-subtle text-<?= $envBadge[$env] ?? 'secondary' ?>-emphasis border me-1"><?= $env === 'production' ? 'Live site' : 'Development' ?></span>
+                          <?php if (!empty($cn['showSite'])): /* an app on several domains: each keeps its own connections */ ?>
+                            <span class="badge bg-body-secondary text-body border me-1" title="This connection belongs to this domain of the app"><i class="bi bi-globe2"></i> <?= htmlspecialchars((string) $cn['site']) ?></span>
+                          <?php endif; ?>
                           <?= htmlspecialchars($cn['name'] ?? $cn['eid'] ?? '') ?>
                           <?php if (!empty($cn['specOps'])): ?>
                             <span class="badge bg-info-subtle text-info-emphasis border ms-1" title="Imported from this API's OpenAPI/Swagger description — pipelines can call these by name."><?= (int)$cn['specOps'] ?> endpoints</span>
@@ -193,7 +197,7 @@ $isConnected = function (array $card): bool {
                             <span class="badge bg-warning-subtle text-warning-emphasis border ms-1" title="<?= htmlspecialchars($cn['lastError']) ?>">Needs attention</span>
                           <?php endif; ?>
                         </div>
-                        <button class="btn btn-sm btn-outline-danger py-0 px-1" data-disconnect="<?= (int)$cn['id'] ?>" title="Disconnect"><i class="bi bi-x-lg"></i></button>
+                        <button class="btn btn-sm btn-outline-danger py-0 px-1" data-disconnect="<?= (int)$cn['id'] ?>" data-site="<?= htmlspecialchars((string) ($cn['site'] ?? '')) ?>" title="Disconnect"><i class="bi bi-x-lg"></i></button>
                       </div>
                     </li>
                   <?php endforeach; ?>
@@ -364,7 +368,7 @@ $isConnected = function (array $card): bool {
       fetch('/connections/disconnect', {
         method: 'POST',
         headers: {'Content-Type':'application/x-www-form-urlencoded','X-CSRF-TOKEN':csrf,'X-Requested-With':'XMLHttpRequest'},
-        body: new URLSearchParams({csrf_token: csrf, id: iid, cid: btn.getAttribute('data-disconnect')}).toString()
+        body: new URLSearchParams({csrf_token: csrf, id: iid, cid: btn.getAttribute('data-disconnect'), site: btn.getAttribute('data-site') || ''}).toString()
       }).then(r=>r.json()).then(function(j){
         if (j && j.success) { location.reload(); }
         else { tkAlert((j && j.message) || 'Could not disconnect', {type: 'error'}); }

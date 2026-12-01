@@ -22,12 +22,17 @@ class ConnectorRoutes {
 
     public static function routed(string $connector): bool { return in_array(strtolower($connector), self::ROUTED, true); }
 
-    /** A connection was pushed into a project: remember which company went where (no token). */
-    public static function record(int $instanceId, string $connector, string $env, string $company, int $remoteRef): void {
+    /**
+     * A connection was pushed into a project: remember which company went where (no token) — the project AND the domain
+     * it was connected on ($site; '' = the main domain). Each domain of an app keeps its own connections, so the company's
+     * change notices must go to that domain: the main domain would answer "not mine", and the route would be forgotten.
+     */
+    public static function record(int $instanceId, string $connector, string $env, string $company, int $remoteRef, string $site = ''): void {
         if (!self::routed($connector)) return;
         if ($instanceId <= 0 || trim($company) === '') throw new \InvalidArgumentException("ConnectorRoutes: a {$connector} connection needs its project and its company to be routed");
-        $r = Bean::findOne('connectorroute', 'instance_ref = ? AND connector = ? AND company_eid = ?', [$instanceId, $connector, $company]) ?? Bean::dispense('connectorroute');
-        if (!$r->id) { $r->instanceRef = $instanceId; $r->connector = $connector; $r->companyEid = $company; $r->createdAt = date('Y-m-d H:i:s'); $r->renewCount = 0; $r->renewWindow = ''; }
+        $site = strtolower(trim($site));
+        $r = Bean::findOne('connectorroute', 'instance_ref = ? AND connector = ? AND company_eid = ? AND site = ?', [$instanceId, $connector, $company, $site]) ?? Bean::dispense('connectorroute');
+        if (!$r->id) { $r->instanceRef = $instanceId; $r->connector = $connector; $r->companyEid = $company; $r->site = $site; $r->createdAt = date('Y-m-d H:i:s'); $r->renewCount = 0; $r->renewWindow = ''; }
         $r->environment = $env; $r->remoteRef = $remoteRef;
         Bean::store($r);
     }
@@ -49,13 +54,20 @@ class ConnectorRoutes {
         return true;
     }
 
-    /** The projects that connected this company: [instance_ref, …]. */
+    /**
+     * Where this company's changes go: each project and domain that connected it ('' = that project's main domain).
+     * @return array<int, array{instance:int, site:string}>
+     */
     public static function forCompany(string $connector, string $company): array {
-        return array_map('intval', Bean::getCol('SELECT instance_ref FROM connectorroute WHERE connector = ? AND company_eid = ?', [$connector, $company]));
+        return array_map(fn($r) => ['instance' => (int) $r['instance_ref'], 'site' => (string) $r['site']],
+            Bean::getAll('SELECT instance_ref, site FROM connectorroute WHERE connector = ? AND company_eid = ? ORDER BY id', [$connector, $company]));
     }
 
-    /** The project no longer has this company: stop sending it its changes, and stop renewing it. */
-    public static function forget(int $instanceId, string $connector, string $company): void {
-        foreach (Bean::find('connectorroute', 'instance_ref = ? AND connector = ? AND company_eid = ?', [$instanceId, $connector, $company]) as $r) Bean::trash($r);
+    /**
+     * That domain of the project no longer has this company: stop sending it its changes. Only that domain's route goes;
+     * another domain of the same project that connected the company keeps its own (and the project's renewals with it).
+     */
+    public static function forget(int $instanceId, string $connector, string $company, string $site = ''): void {
+        foreach (Bean::find('connectorroute', 'instance_ref = ? AND connector = ? AND company_eid = ? AND site = ?', [$instanceId, $connector, $company, strtolower(trim($site))]) as $r) Bean::trash($r);
     }
 }

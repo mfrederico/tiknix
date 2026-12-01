@@ -53,9 +53,11 @@ class Brokerinfo extends Control {
         if (!$connector->isConfigured()) {
             Flight::jsonError(ucfirst($type) . ' is not configured on this server.', 400); return;
         }
-        // return_url must be https on THIS instance's OWN host — no open redirect.
+        // return_url must be https on one of THIS instance's own domains — no open redirect. Its domain is also the SITE the
+        // connection belongs to: each domain of an app keeps its own connections, so a store connected from
+        // mattsbreadstore.com is pushed to mattsbreadstore.com, not to the app's main domain.
         $returnUrl = $this->safeInstanceUrl((string) ($body['return_url'] ?? ''), $iid);
-        if ($returnUrl === '') { Flight::jsonError('return_url must be an https URL on this instance.', 400); return; }
+        if ($returnUrl === '') { Flight::jsonError('return_url must be an https URL on one of this project\'s domains.', 400); return; }
 
         $intent = OAuthStateService::issue([
             'purpose'     => 'connect_handoff',
@@ -65,6 +67,7 @@ class Brokerinfo extends Control {
             'environment' => $env,
             'shop'        => $shop,
             'return_url'  => $returnUrl,
+            'site'        => strtolower((string) parse_url($returnUrl, PHP_URL_HOST)),
         ]);
         $base = app_url();
         Flight::jsonSuccess(['url' => $base . '/connections/handoff/' . rawurlencode($type) . '?intent=' . urlencode($intent)]);
@@ -118,12 +121,13 @@ class Brokerinfo extends Control {
         $p = parse_url($url);
         if (($p['scheme'] ?? '') !== 'https' || empty($p['host'])) return '';
         if (\Model_Instance::tenantRow($inst)) {
-            $expected = strtolower(trim((string) $inst->ctDomain));
+            // any of the project's domains: its .tiknix.com address and the ones added to it (the list the certificates follow)
+            $expected = array_map('strtolower', DomainCerts::domainsOf($inst));
         } else {
             $ini = @parse_ini_file($inst->dir() . '/conf/config.ini', true) ?: [];
-            $expected = strtolower((string) parse_url((string) ($ini['app']['baseurl'] ?? ''), PHP_URL_HOST));
+            $expected = [strtolower((string) parse_url((string) ($ini['app']['baseurl'] ?? ''), PHP_URL_HOST))];
         }
-        if ($expected === '' || strtolower((string) $p['host']) !== $expected) return '';
+        if (!in_array(strtolower((string) $p['host']), array_filter($expected), true)) return '';
         return $url;
     }
 

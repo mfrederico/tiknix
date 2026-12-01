@@ -43,10 +43,14 @@ class ConnectorPush {
      *                       token_type, scopes, external_eid/name/url, metadata
      *                       (which is where expiry lives), connection_name,
      *                       auth_type.
+     * @param string $site   the domain the connect was started on. Each domain of an app keeps its own connections
+     *                       (app\Host: a database and a connections file per domain), so the push goes to THAT domain,
+     *                       where the app files it under itself. '' = the app's main domain. A domain that is not one of
+     *                       the project's is refused: it would hand the credential to somebody else's server.
      * @throws \RuntimeException when the instance cannot be located, cannot be
      *                           authenticated to, cannot be reached, or refuses.
      */
-    public static function push(int $instanceId, string $connector, string $env, array $payload): int {
+    public static function push(int $instanceId, string $connector, string $env, array $payload, string $site = ''): int {
         $connector = strtolower(trim($connector));
         if ($connector === '') throw new \RuntimeException('ConnectorPush: no connector named.');
         if ((string) ($payload['access_token'] ?? '') === '') {
@@ -54,12 +58,26 @@ class ConnectorPush {
         }
 
         $target = self::target($instanceId);
+        $site = strtolower(trim($site));
+        if ($site !== '' && $site !== strtolower((string) parse_url($target['url'], PHP_URL_HOST))) {
+            $inst = Bean::load('instance', $instanceId);
+            $domains = \Model_Instance::tenantRow($inst) ? array_map('strtolower', DomainCerts::domainsOf($inst)) : [];
+            if (!in_array($site, $domains, true)) {
+                throw new \RuntimeException("ConnectorPush: {$site} is not one of {$inst->slug}'s domains, so the {$connector} connection was not sent there.");
+            }
+            // the same app answers on every one of its domains, with the same broker key (its conf/broker.ini)
+            $target['url'] = 'https://' . $site;
+            // ...through this platform's own proxy, not public DNS: a custom domain whose DNS is wrong or still moving
+            // (serenitygemstones.com pointed at the old server for days) must still get its token. Same name, same TLS.
+            $target['via'] = TenantDomains::ourAddress();
+            if ($target['via'] === '') throw new \RuntimeException('ConnectorPush: this platform cannot resolve its own address ([app] baseurl), so ' . $site . ' could not be reached through it.');
+        }
 
         $res = self::post($target['url'] . self::PATH, $target['key'], [
             'connector'   => $connector,
             'environment' => $env,
             'payload'     => $payload,
-        ]);
+        ], (string) ($target['via'] ?? ''));
 
         $id = (int) ($res['data']['id'] ?? 0);
         if ($id <= 0) {
@@ -74,6 +92,7 @@ class ConnectorPush {
             'connector' => $connector,
             'env'       => $env,
             'via'       => $target['how'],
+            'to'        => $target['url'],
             'remote_id' => $id,
         ]);
         return $id;
@@ -173,8 +192,10 @@ class ConnectorPush {
      * HTML, HTTP 200-ish). Reading that as failure-with-a-reason beats reading it
      * as an empty result.
      */
-    private static function post(string $url, string $key, array $body): array {
+    private static function post(string $url, string $key, array $body, string $via = ''): array {
         $ch = curl_init($url);
+        // $via: connect to this address for the URL's host (its name still used for TLS and routing)
+        if ($via !== '') curl_setopt($ch, CURLOPT_RESOLVE, [parse_url($url, PHP_URL_HOST) . ':443:' . $via]);
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => json_encode($body),

@@ -709,6 +709,7 @@ class Connections extends Control {
             'shop'        => (string)($claims['shop'] ?? ''),
             'handoff'     => true,
             'return_url'  => (string)($claims['return_url'] ?? ''),
+            'site'        => (string)($claims['site'] ?? ''),   // the domain it was started on: the push delivers there
         ]);
         $_SESSION['oauth_state_hash'] = hash('sha256', $state);
         try {
@@ -880,7 +881,8 @@ class Connections extends Control {
         $payload['auth_type'] = $authType;
         $env = $this->normalizeEnv($claims['environment'] ?? 'production');
 
-        $id = \app\ConnectorPush::push((int) $claims['instance_id'], $type, $env, $payload);
+        // to the domain the connect was started on (each domain of an app keeps its own connections); '' = the main domain
+        $id = \app\ConnectorPush::push((int) $claims['instance_id'], $type, $env, $payload, (string) ($claims['site'] ?? ''));
         // A provider whose app is the platform's: remember which company went to which project (no token) —
         // its webhooks name only the company, and the project may renew only what it connected.
         if (\app\ConnectorRoutes::routed($type)) \app\ConnectorRoutes::record((int) $claims['instance_id'], $type, $env, (string) ($payload['external_eid'] ?? ''), $id);

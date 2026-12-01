@@ -1,10 +1,10 @@
 {
   "name": "viewpoint",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "kind": "capability",
   "icon": "cursor",
   "title": "Viewpoint",
-  "blurb": "Page analytics the project keeps for itself: which pages people read and for how long, how far down they scroll, where they click, how the pointer moves, where they come in and leave, and the app's own events. Collected by the Tiknix Viewpoint service (no cookies, no IP addresses) and shown on the app's own Viewpoint page, for admins. Only visitors who said yes to Statistics are recorded, so it needs the Cookie consent plugin, asking. Needs Viewpoint switched on for the project's owner.",
+  "blurb": "Page analytics the project keeps for itself: which pages people read and for how long, how far down they scroll, where they click, how the pointer moves, where they come in and leave, and the app's own events — with heat maps of each page (clicks and pointer movement over the page itself), the elements people click most, and how far down they read. Collected by the Tiknix Viewpoint service (no cookies, no IP addresses) and shown on the app's own Viewpoint page, for admins. Only visitors who said yes to Statistics are recorded, so it needs the Cookie consent plugin, asking. Needs Viewpoint switched on for the project's owner.",
   "tags": [
     "analytics",
     "viewpoint",
@@ -40,7 +40,8 @@
       "web-analytics",
       "click-tracking",
       "scroll-depth",
-      "custom-events"
+      "custom-events",
+      "heat-maps"
     ]
   },
   "collect": {

@@ -1,6 +1,6 @@
 Page analytics the app keeps for itself, collected by the Tiknix Viewpoint service (viewpoint.tiknix.com): pages, time on
 page, scroll depth, clicks with where they landed, sampled pointer movement, and named events. Classes
-`app\concepts\viewpoint\{Client, Tracker}`; controller `Viewpoint` (`/viewpoint`, admins: the numbers; `/viewpoint/settings`:
+`app\concepts\viewpoint\{Client, Tracker}`; controller `Viewpoint` (`/viewpoint`, admins: the numbers; `/viewpoint/heat`: each page's heat map, the elements clicked most and how far down people read; `/viewpoint/settings`:
 what is recorded). The plugin adds its own admin menu entry. No cookies, no IP addresses, never what is typed.
 
 ### When it records

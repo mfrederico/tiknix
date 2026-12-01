@@ -7,10 +7,12 @@
 use app\Ui;
 
 $s = $r['summary'];
+echo '<style>.ui-chip.active { background: var(--bs-primary); color: #fff; border-color: var(--bs-primary); }</style>';
 $secs = fn($v) => $v >= 60 ? floor($v / 60) . 'm ' . str_pad((string) round(fmod($v, 60)), 2, '0', STR_PAD_LEFT) . 's' : round($v, 1) . 's';
 ?>
 <?= Ui::page(['title' => 'Viewpoint', 'lead' => 'What visitors to ' . $host . ' read, how far they scroll, where they click and where they leave.',
-    'primary' => ['label' => 'Change what is recorded', 'url' => '/viewpoint/settings', 'icon' => 'sliders']]) ?>
+    'primary' => ['label' => 'See where people click', 'url' => '/viewpoint/heat?range=' . $range, 'icon' => 'fire'],
+    'more' => [['label' => 'Change what is recorded', 'url' => '/viewpoint/settings', 'icon' => 'sliders']]]) ?>
 
 <?php if (!$asking): ?>
 <?= Ui::notice(['tone' => 'warning', 'title' => 'Nobody is being recorded yet.',
@@ -41,7 +43,7 @@ $secs = fn($v) => $v >= 60 ? floor($v / 60) . 'm ' . str_pad((string) round(fmod
 
 <?= Ui::table(['title' => 'Pages', 'rows' => $r['pages'], 'count' => 'page',
     'columns' => [
-        ['label' => 'Page', 'value' => 'path'],
+        ['label' => 'Page', 'value' => 'path', 'url' => fn($p) => '/viewpoint/heat?' . http_build_query(['path' => $p['path'], 'range' => $range])],
         ['label' => 'Views', 'value' => 'views', 'as' => 'number'],
         ['label' => 'Time on page', 'value' => fn($p) => $secs((float) $p['avg_active_s'])],
         ['label' => 'Scrolled', 'value' => fn($p) => $p['avg_scroll'] . '%', 'quiet' => true],

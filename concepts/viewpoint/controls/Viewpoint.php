@@ -39,6 +39,35 @@ class Viewpoint extends Control {
         ]);
     }
 
+    /**
+     * GET /viewpoint/heat[?path=&device=&range=&layer=] — the pages with something to draw, or one page's heat map: the page
+     * itself in a frame (this site, so it always shows; admins are never recorded, so looking adds nothing), what visitors did
+     * drawn over it by the service, the elements they click and how far down they read.
+     */
+    public function heat($params = []) {
+        $range = (string) $this->getParam('range', '7d');
+        if (!isset(self::RANGES[$range])) $range = '7d';
+        $path = (string) $this->getParam('path', '');
+        try {
+            $host = $this->setUp();
+            if ($path === '') {
+                $pages = Client::call('GET', 'sites/' . rawurlencode($host) . '/heatpages?range=' . $range)['pages'];
+                $this->render('viewpoint/heatpages', ['title' => 'Heat maps', 'host' => $host, 'range' => $range, 'ranges' => self::RANGES, 'pages' => $pages]);
+                return;
+            }
+            $device = (string) $this->getParam('device', 'desktop');
+            if (!in_array($device, ['desktop', 'tablet', 'mobile'], true)) $device = 'desktop';
+            $h = Client::call('GET', 'sites/' . rawurlencode($host) . '/heat?' . http_build_query(['path' => $path, 'range' => $range, 'device' => $device]))['heat'];
+        } catch (ServiceException $e) {
+            if ($e->status === 422 && $path !== '') { Flight::redirect('/viewpoint/heat'); return; }
+            $this->unavailable($e, '/viewpoint');
+            return;
+        }
+        $layer = (string) $this->getParam('layer', 'clicks') === 'moves' ? 'moves' : 'clicks';
+        $this->render('viewpoint/heat', ['title' => 'Heat map: ' . $path, 'host' => $host, 'range' => $range, 'ranges' => self::RANGES, 'h' => $h, 'layer' => $layer,
+            'link' => fn(array $q) => '/viewpoint/heat?' . http_build_query(array_merge(['path' => $path, 'device' => $device, 'range' => $range, 'layer' => $layer], $q))]);
+    }
+
     public function settings($params = []) {
         try {
             $host = $this->setUp();

@@ -34,12 +34,12 @@
             "enabled_at": "2026-11-05T18:23:56+00:00"
         },
         "viewpoint": {
-            "version": "1.0.0",
+            "version": "1.1.1",
             "enabled": true,
             "source": "control-plane catalog",
-            "installed_at": "2026-11-30T23:35:17+00:00",
-            "hash": "sha256:15db0431757de488db05cc9dcb1546bab3e48632fb2df4c6a17af3ff00cdb6e5",
-            "enabled_at": "2026-11-30T23:35:17+00:00"
+            "installed_at": "2026-12-01T06:00:20+00:00",
+            "hash": "sha256:e42dc929f1867cf6d1d2d590b2ffbcec6270515fd15b75daf591c760f9fd3b6c",
+            "enabled_at": "2026-12-01T06:00:20+00:00"
         }
     },
     "connectors": {

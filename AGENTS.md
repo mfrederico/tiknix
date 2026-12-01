@@ -848,11 +848,11 @@ event: the service posts it to `/msghook/event` (signed with the site's hook key
 `check`) says what one member did with a message. `Reach::prefsUrl($memberId)` is the signed hosted page where a member chooses
 what reaches them. Old `/msgpref/unsubscribe?t=` links (v1) still work, through the service.
 
-## Concept: viewpoint (1.0.0)
+## Concept: viewpoint (1.1.1)
 
 Page analytics the app keeps for itself, collected by the Tiknix Viewpoint service (viewpoint.tiknix.com): pages, time on
 page, scroll depth, clicks with where they landed, sampled pointer movement, and named events. Classes
-`app\concepts\viewpoint\{Client, Tracker}`; controller `Viewpoint` (`/viewpoint`, admins: the numbers; `/viewpoint/settings`:
+`app\concepts\viewpoint\{Client, Tracker}`; controller `Viewpoint` (`/viewpoint`, admins: the numbers; `/viewpoint/heat`: each page's heat map, the elements clicked most and how far down people read; `/viewpoint/settings`:
 what is recorded). The plugin adds its own admin menu entry. No cookies, no IP addresses, never what is typed.
 
 ### When it records

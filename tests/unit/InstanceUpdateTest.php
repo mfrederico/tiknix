@@ -11,6 +11,8 @@
  *              reaches the origin; the lock committed; post steps run; pinned; then up-to-date
  *   failure    composer fails: composer.json and the lock back as they were, vendor reinstalled,
  *              nothing committed or pinned
+ *   after      the shell of a signed-in page is drawn by the new release's own check, and a
+ *              failure fails the update; the routes the release made public are named
  *   release    cut where the runtime is developed: the checkout's main, next patch or named
  */
 
@@ -28,6 +30,11 @@ class InstanceUpdateTest extends TestCase {
     /** @var string[] what "composer show --all" lists */
     private array $published = [];
     private bool $composerFails = false;
+    /** @var array{0:string[],1:string[]} public authcontrol rows ("control\tmethod") before and after the update */
+    private array $public = [[], []];
+    private int $publicAsked = 0;
+    /** @var array{0:int,1:string[]} what bin/page-check.php answers */
+    private array $pageCheck = [0, ['the signed-in shell draws (as member 1, level 1; 50000 bytes)']];
 
     protected function setUp(): void {
         $this->root = sys_get_temp_dir() . '/tiknix-update-' . getmypid() . '-' . bin2hex(random_bytes(3));
@@ -73,8 +80,14 @@ class InstanceUpdateTest extends TestCase {
     /** An updater whose shell is recorded and whose composer is simulated; the smoke test answers 200. */
     private function updater(): InstanceUpdate {
         $this->ran = [];
+        $this->publicAsked = 0;
         return new InstanceUpdate(function (string $dir, string $cmd): array {
             $this->ran[] = $cmd;
+            if (str_contains($cmd, '--sql=') && str_contains($cmd, 'FROM authcontrol')) {   // asked once before the runtime moves, once after
+                $rows = $this->public[min($this->publicAsked++, 1)];
+                return [0, array_merge(["control\tmethod"], $rows, ['# ' . count($rows) . ' row(s)'])];
+            }
+            if (str_contains($cmd, 'bin/page-check.php')) return $this->pageCheck;
             if (str_contains($cmd, ' show tiknix/runtime --all')) {
                 return [0, [json_encode(['name' => 'tiknix/runtime', 'versions' => array_merge($this->published, ['dev-main'])])]];
             }
@@ -194,6 +207,55 @@ class InstanceUpdateTest extends TestCase {
 
         $r2 = $u->run($this->app);
         $this->assertSame('up-to-date', $r2['status'], implode("\n", $r2['lines']));
+    }
+
+    public function testRoutesTheReleaseMadePublicAreNamed(): void {
+        $u = $this->updater();
+        $this->published = ['v2.0.0-alpha.1', 'v2.0.0-alpha.2'];
+        $this->public = [["auth\tlogin", "index\t*"], ["auth\tlaunch", "auth\tlogin", "index\t*", "webhook\tstripe"]];
+        $r = $u->run($this->app);
+        $said = implode("\n", $r['lines']);
+        $this->assertSame('updated', $r['status'], $said);
+        $this->assertStringContainsString('public routes: ok — 2 NEWLY PUBLIC', $said);
+        $this->assertStringContainsString('auth::launch, webhook::stripe', $said, 'each by name, and only the new ones');
+        $this->assertStringNotContainsString('auth::login', $said);
+        $this->assertStringNotContainsString('control::method', $said, 'the header row is not a route');
+    }
+
+    public function testNothingNewlyPublicSaysSo(): void {
+        $u = $this->updater();
+        $this->published = ['v2.0.0-alpha.1', 'v2.0.0-alpha.2'];
+        $this->public = [["auth\tlogin", "index\t*"], ["auth\tlogin", "index\t*"]];
+        $r = $u->run($this->app);
+        $this->assertStringContainsString('public routes: ok — none newly public (2 public as before)', implode("\n", $r['lines']));
+    }
+
+    public function testASignedInPageThatDoesNotDrawFailsTheUpdate(): void {
+        // the release has the check: the guest's pages answer 200, the signed-in shell throws
+        mkdir($this->app . '/vendor/tiknix/runtime/bin', 0700, true);
+        file_put_contents($this->app . '/vendor/tiknix/runtime/bin/page-check.php', "<?php\n");
+        $u = $this->updater();
+        $this->published = ['v2.0.0-alpha.1', 'v2.0.0-alpha.2'];
+        $this->pageCheck = [1, ['RuntimeException: /srv/app/.git/HEAD is not readable — the app is not a git checkout — lib/Version.php:47']];
+        $r = $u->run($this->app);
+        $said = implode("\n", $r['lines']);
+        $this->assertSame('failed', $r['status'], $said);
+        $this->assertStringContainsString('smoke: ok', $said, 'the guest pages passed');
+        $this->assertStringContainsString('signed-in page: FAILED — RuntimeException: /srv/app/.git/HEAD is not readable', $said);
+        $this->assertSame('v2.0.0-alpha.2', InstanceUpdate::installedRuntime($this->app)['version'], 'the runtime moved; the step is what failed');
+
+        $this->pageCheck = [0, ['the signed-in shell draws (as member 1, level 1; 50000 bytes)']];
+        $this->lock('v2.0.0-alpha.1'); $this->git($this->app, 'commit -q -am back');
+        $r = $this->updater()->run($this->app);
+        $this->assertStringContainsString('signed-in page: ok — the signed-in shell draws', implode("\n", $r['lines']));
+    }
+
+    public function testAReleaseWithoutThePageCheckIsNotFailedForIt(): void {
+        $u = $this->updater();
+        $this->published = ['v2.0.0-alpha.1', 'v2.0.0-alpha.2'];
+        $r = $u->run($this->app);
+        $this->assertSame('updated', $r['status'], implode("\n", $r['lines']));
+        $this->assertStringContainsString('signed-in page: ok — not checked: this release has no bin/page-check.php', implode("\n", $r['lines']));
     }
 
     public function testANotYetInstalledAppPassesTheSmokeTestOnlyWhenItsWizardAnswers(): void {

@@ -686,7 +686,35 @@ class TenantHost {
             catch (\RuntimeException $e) { return ['ok' => false, 'exit' => $code, 'output' => $out, 'error' => 'the app is up, its broker key is not: ' . $e->getMessage()]; }
         }
         $out .= "\nplugins: " . self::defaultPlugins($inst);
+        $out .= "\nflags: " . self::ownerFlags($inst);
         return ['ok' => true, 'exit' => $code, 'output' => $out, 'error' => ''];
+    }
+
+    /**
+     * The owner's switches for what every app now comes with: Viewpoint's analytics and heat maps are reached through the
+     * service, which answers only an owner with the `viewpoint` flag; without it the plugin in their app records for pages
+     * they cannot open. Granted with the owner's FIRST app only: a switched-off flag leaves no record (app\Feature), so
+     * granting on every app would switch it back on for an owner who turned it off.
+     */
+    public const OWNER_FLAGS = ['viewpoint'];
+
+    public static function ownerFlags(object $inst): string {
+        $owner = (int) $inst->memberId;
+        if ($owner <= 0) throw new \RuntimeException("TenantHost: {$inst->slug} has no owner, so no feature could be granted");
+        $apps = (int) Bean::count('instance', "member_id = ? AND ct_kind = 'tenant'", [$owner]);
+        if ($apps > 1) return "none (not member {$owner}'s first app: their switches are their own)";
+        $done = [];
+        foreach (self::OWNER_FLAGS as $flag) {
+            if (!Feature::exists($flag)) {
+                \Flight::get('log')?->error("TenantHost: the {$flag} feature is not in the runtime's catalog, so {$inst->slug}'s owner was not granted it");
+                $done[] = "{$flag} NOT GRANTED (not a feature of this runtime)";
+                continue;
+            }
+            if (Feature::isEnabled($flag, $owner)) { $done[] = "{$flag} (already on for member {$owner})"; continue; }
+            Feature::setEnabled($flag, true, $owner);
+            $done[] = Feature::isEnabled($flag, $owner) ? "{$flag} granted to member {$owner}" : "{$flag} NOT GRANTED (it did not save)";
+        }
+        return implode(', ', $done);
     }
 
     /**

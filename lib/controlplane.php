@@ -132,6 +132,7 @@
 \app\Contact::$extension = new \app\SupportDraft();
 // tiknix.com's own Measurement ID: core's /connections is the hub for projects, so the plugin's page links to this one.
 \Flight::set('concept.setup_url.googleanalytics', '/siteanalytics');
+\Flight::set('concept.setup_url.metapixel', '/siteanalytics?for=metapixel');
 // The consent plugin must never ask about, or block, the platform's own tools: pages here embed its sidecars.
 \Flight::set('consent.needed', ['*.tiknix.com' => ['necessary', 'Tiknix tools', 'The builder and tools this platform runs.']]);
 \app\Chrome::add('navTop', 'platform/chrome_navtop');

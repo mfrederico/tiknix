@@ -33,6 +33,14 @@
             "hash": "sha256:93d691ff3a9431b6a960b7f8166bd387ffdce6e4f9ca30b55920953858cbfeda",
             "enabled_at": "2026-11-05T18:23:56+00:00"
         },
+        "metapixel": {
+            "version": "1.0.0",
+            "enabled": true,
+            "source": "control-plane catalog",
+            "installed_at": "2026-12-02T18:47:01+00:00",
+            "hash": "sha256:49cb8e507c4066a8fad3295bfd0d8ac6b02144fc526c47133b479928c21defe2",
+            "enabled_at": "2026-12-02T18:47:01+00:00"
+        },
         "viewpoint": {
             "version": "1.1.1",
             "enabled": true,

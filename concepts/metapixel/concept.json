@@ -1,0 +1,58 @@
+{
+  "name": "metapixel",
+  "version": "1.0.0",
+  "kind": "capability",
+  "icon": "megaphone",
+  "title": "Meta Pixel",
+  "blurb": "Puts Meta's Pixel on every page once a site connects it (Connections, Marketing), only for visitors who said yes to Marketing, so Facebook and Instagram ads can be measured. Before a yes nothing is loaded from Meta and nothing is sent. It needs the Cookie consent plugin, which asks the question and makes the browser keep to the answer.",
+  "tags": [
+    "marketing",
+    "meta",
+    "facebook",
+    "instagram",
+    "pixel",
+    "ads",
+    "conversions",
+    "tracking"
+  ],
+  "boot": "Pixel::boot",
+  "setup_url": "/connections?show=metapixel",
+  "requires": {
+    "concepts": [
+      "consent"
+    ],
+    "lib": [
+      "Auth",
+      "ConnectionStore",
+      "ConnectorSetup"
+    ]
+  },
+  "provides": {
+    "capabilities": [
+      "meta-pixel",
+      "ad-measurement"
+    ]
+  },
+  "collect": {
+    "consent.services": [
+      {
+        "level": "PUBLIC",
+        "when": "Pixel::active",
+        "data": {
+          "services": {
+            "connect.facebook.net": {
+              "group": "marketing",
+              "name": "Meta Pixel",
+              "purpose": "Tells Facebook and Instagram about your visit, for ads."
+            },
+            "www.facebook.com": {
+              "group": "marketing",
+              "name": "Meta Pixel",
+              "purpose": "Tells Facebook and Instagram about your visit, for ads."
+            }
+          }
+        }
+      }
+    ]
+  }
+}

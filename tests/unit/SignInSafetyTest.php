@@ -58,6 +58,29 @@ class SignInSafetyTest extends TestCase {
         }
     }
 
+    /** The bot check goes into whichever login page is drawn (an app may have its own copy), inside the password form. */
+    public function testTheBotCheckGoesIntoThePasswordFormAboveItsButton(): void {
+        $page = '<form action="/auth/passkeylogin"><button type="submit">Passkey</button></form>'
+              . '<form method="POST" action="/auth/dologin"><input name="username"><button type="submit" class="btn">Login</button></form>';
+        $out = Auth::intoLoginForm($page, '<div id="ts"></div>');
+        $this->assertNotNull($out);
+        $form = strpos($out, '/auth/dologin');
+        $this->assertGreaterThan($form, strpos($out, '<div id="ts">'), 'in the password form, not the passkey one');
+        $this->assertLessThan(strpos($out, 'Login</button>'), strpos($out, '<div id="ts">'), 'above the button');
+        $this->assertSame("<form action='/auth/dologin'><input>X</form>", Auth::intoLoginForm("<form action='/auth/dologin'><input></form>", 'X'), 'no button: at the end of the form');
+        $this->assertNull(Auth::intoLoginForm('<form action="/elsewhere"></form>', 'X'), 'no password form: said, not guessed');
+        $this->assertNull(Auth::intoLoginForm('<form action="/auth/dologin"><input>', 'X'), 'a form never closed');
+    }
+
+    /** Only an after-build check account skips it, and only while that account exists. */
+    public function testOnlyALiveCheckAccountSkipsTheBotCheck(): void {
+        $src = (string) file_get_contents(\app\Paths::runtime() . '/controls/Auth.php');
+        $fn = substr($src, strpos($src, 'public static function loginChallengePassed('), 700);
+        $this->assertStringContainsString('QaAccounts::isTestAccount($login)', $fn);
+        $this->assertStringContainsString('Model_Member::byEmail($login, true)', $fn, 'an active account by that address, not the pattern alone');
+        $this->assertLessThan(strpos($src, 'Model_Member::byLogin((string) $login)'), strpos($src, 'self::loginChallengePassed('), 'checked before any password is tried');
+    }
+
     public function testGoogleNeedsAVerifiedAddressAndAnOpenDoorForNewAccounts(): void {
         $src = (string) file_get_contents(\app\Paths::runtime() . '/lib/plugins/GoogleAuth.php');
         $this->assertMatchesRegularExpression("/\\['verified_email'\\] \\?\\? false\\) !== true/", $src);

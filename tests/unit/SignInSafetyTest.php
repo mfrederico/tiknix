@@ -58,27 +58,37 @@ class SignInSafetyTest extends TestCase {
         }
     }
 
-    /** The bot check goes into whichever login page is drawn (an app may have its own copy), inside the password form. */
-    public function testTheBotCheckGoesIntoThePasswordFormAboveItsButton(): void {
+    /** The bot check goes into whichever login page is drawn (an app may have its own copy), first in the password form. */
+    public function testTheBotCheckGoesFirstInThePasswordForm(): void {
         $page = '<form action="/auth/passkeylogin"><button type="submit">Passkey</button></form>'
               . '<form method="POST" action="/auth/dologin"><input name="username"><button type="submit" class="btn">Login</button></form>';
         $out = Auth::intoLoginForm($page, '<div id="ts"></div>');
         $this->assertNotNull($out);
-        $form = strpos($out, '/auth/dologin');
-        $this->assertGreaterThan($form, strpos($out, '<div id="ts">'), 'in the password form, not the passkey one');
-        $this->assertLessThan(strpos($out, 'Login</button>'), strpos($out, '<div id="ts">'), 'above the button');
-        $this->assertSame("<form action='/auth/dologin'><input>X</form>", Auth::intoLoginForm("<form action='/auth/dologin'><input></form>", 'X'), 'no button: at the end of the form');
+        $this->assertStringContainsString('<form method="POST" action="/auth/dologin"><div id="ts"></div><input name="username">', $out, 'right after the password form opens, before its fields');
+        $this->assertStringContainsString('<form action="/auth/passkeylogin"><button', $out, 'the passkey form is left alone');
         $this->assertNull(Auth::intoLoginForm('<form action="/elsewhere"></form>', 'X'), 'no password form: said, not guessed');
         $this->assertNull(Auth::intoLoginForm('<form action="/auth/dologin"><input>', 'X'), 'a form never closed');
     }
 
-    /** Only an after-build check account skips it, and only while that account exists. */
-    public function testOnlyALiveCheckAccountSkipsTheBotCheck(): void {
-        $src = (string) file_get_contents(\app\Paths::runtime() . '/controls/Auth.php');
-        $fn = substr($src, strpos($src, 'public static function loginChallengePassed('), 700);
-        $this->assertStringContainsString('QaAccounts::isTestAccount($login)', $fn);
-        $this->assertStringContainsString('Model_Member::byEmail($login, true)', $fn, 'an active account by that address, not the pattern alone');
-        $this->assertLessThan(strpos($src, 'Model_Member::byLogin((string) $login)'), strpos($src, 'self::loginChallengePassed('), 'checked before any password is tried');
+    /** The platform's test browsers are stubbed as having passed, by their exact address, and nobody else is. */
+    public function testOnlyThePlatformsTestAddressesSkipTheBotCheck(): void {
+        $had = [$_SERVER['REMOTE_ADDR'] ?? null, getenv('TIKNIX_TRUSTED_PROXY'), \Flight::get('turnstile.test_ips')];
+        try {
+            putenv('TIKNIX_TRUSTED_PROXY=198.51.100.7');
+            \Flight::set('turnstile.test_ips', '203.0.113.5, not-an-address');
+            $this->assertSame(['198.51.100.7', '203.0.113.5'], \app\Turnstile::testSources(), 'the container\'s pinned address and the config list; junk dropped');
+            // testSource() is false on the command line by design (no visitor), so the rule is read where it is decided
+            $src = (string) file_get_contents(\app\Paths::runtime() . '/lib/Turnstile.php');
+            $this->assertMatchesRegularExpression('/in_array\(\$ip, self::testSources\(\), true\)/', $src, 'an exact address, nothing wider');
+            $this->assertStringContainsString('!self::testSource()', substr($src, strpos($src, 'public static function asks()'), 200), 'no widget for them');
+            $verify = substr($src, strpos($src, 'public static function verify('), 600);
+            $this->assertStringContainsString('if (self::testSource()) return true;', $verify, 'and the server check passes them');
+            $auth = (string) file_get_contents(\app\Paths::runtime() . '/controls/Auth.php');
+            $this->assertStringNotContainsString('QaAccounts', $auth, 'one rule: no second exemption by account');
+        } finally {
+            putenv($had[1] === false ? 'TIKNIX_TRUSTED_PROXY' : 'TIKNIX_TRUSTED_PROXY=' . $had[1]);
+            \Flight::set('turnstile.test_ips', $had[2]);
+        }
     }
 
     public function testGoogleNeedsAVerifiedAddressAndAnOpenDoorForNewAccounts(): void {

@@ -45,7 +45,46 @@ class Yourai extends Control {
             $this->flash('error', $e->getMessage());
             Flight::redirect('/yourai'); return;
         }
-        $next = SignInLink::safePath((string) $this->getParam('next', ''));
+        $this->connected($r, SignInLink::safePath((string) $this->getParam('next', '')));
+    }
+
+    /** POST: sign in with OpenRouter instead of pasting a key (lib/OpenRouterSignIn.php). The member comes back to openroutercallback. */
+    public function openrouter($params = []): void {
+        if (!$this->requireLogin() || !$this->validateCSRF()) return;
+        $s = OpenRouterSignIn::start(rtrim((string) Flight::get('app.baseurl'), '/') . '/yourai/openroutercallback');
+        $_SESSION['yourai_openrouter'] = $s['keep'] + ['next' => SignInLink::safePath((string) $this->getParam('next', ''))];
+        Flight::redirect($s['url']);
+    }
+
+    /** GET: OpenRouter sends the member back with a code; it becomes a key for their account, then Your AI as a pasted key would. */
+    public function openroutercallback($params = []): void {
+        if (!$this->requireLogin()) return;
+        $kept = $_SESSION['yourai_openrouter'] ?? null;
+        unset($_SESSION['yourai_openrouter']);   // used once, whatever happens next
+        $next = (string) ($kept['next'] ?? '');
+        $back = '/yourai' . ($next !== '' ? '?next=' . urlencode($next) : '');
+        if (!OpenRouterSignIn::returnMatches(is_array($kept) ? $kept : null, (string) $this->getParam('state', ''))) {
+            $this->flash('error', 'That OpenRouter sign-in was not started here, or took too long. Start it again.');
+            Flight::redirect($back); return;
+        }
+        $code = (string) $this->getParam('code', '');
+        if ($code === '') { $this->flash('error', 'OpenRouter did not connect your account (it sent no code back). Nothing was changed.'); Flight::redirect($back); return; }
+        try {
+            $key = OpenRouterSignIn::exchange($code, (string) $kept['verifier']);
+            $r = MemberAi::save((int) $this->member->id, 'openrouter', $key);
+        } catch (\RuntimeException | \InvalidArgumentException $e) {
+            $this->logger->warning('Your AI: OpenRouter sign-in did not finish', ['member' => (int) $this->member->id, 'why' => $e->getMessage()]);
+            $this->flash('error', $e->getMessage());
+            Flight::redirect($back); return;
+        }
+        $this->connected($r, $next);
+    }
+
+    /**
+     * After a key was saved (pasted, or from OpenRouter's sign-in): when it answered it is Your AI, and the member's projects that
+     * have no AI working get it now (a project made before it was connected); when it did not, it is kept and said.
+     */
+    private function connected(array $r, string $next): void {
         if (!$r['ok']) {
             $this->flash('error', 'Saved, but it did not answer, so it is not Your AI yet: ' . $r['message']);
             Flight::redirect('/yourai' . ($next !== '' ? '?next=' . urlencode($next) : '')); return;

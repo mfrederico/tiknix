@@ -30,6 +30,9 @@ $opts = array_map(fn($p) => $p['label'], $providers);
 <?= \app\Ui::notice(['tone' => 'neutral', 'title' => 'Next: build your project.', 'text' => $chosen ? 'Your AI is connected.' : 'Connect your AI first and the build starts with it. You can also do this later.',
     'action' => ['label' => $chosen ? 'Build my project' : 'Skip for now', 'url' => $next]]) ?>
 <?php endif; ?>
+<?= \app\Ui::notice(['tone' => 'neutral', 'icon' => 'box-arrow-in-right', 'title' => 'The quickest way: sign in with OpenRouter.',
+    'text' => 'One OpenRouter account reaches hundreds of models, Claude, GPT and Gemini among them, and OpenRouter bills you for what you use. Approve on their site and you come straight back connected: no key to copy.',
+    'action' => ['label' => 'Sign in with OpenRouter', 'post' => '/yourai/openrouter', 'fields' => ['next' => $next], 'icon' => 'box-arrow-up-right']]) ?>
 <?php $__first = (string) (($form['preset'] ?? '') ?: array_key_first($providers)); /* a provider is chosen first: the key comes from that provider */ ?>
 <?= \app\Ui::form(['action' => '/yourai/save', 'submit' => 'Connect and test', 'title' => $chosen ? 'Connect a different AI' : 'Connect your AI',
     'values' => ['preset' => $__first] + $form, 'hidden' => ['next' => $next],

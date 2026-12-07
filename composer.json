@@ -34,6 +34,7 @@
         "pragmarx/google2fa": "^8.0",
         "symfony/http-client": "^6.0",
         "symfony/yaml": "^8.1",
+        "tiknix/auth-client": "*@dev",
         "tiknix/runtime": "*@dev",
         "tiknix/sidecar-kit": "*@dev",
         "translatify/translatify": "^0.1",
@@ -84,6 +85,13 @@
     "minimum-stability": "stable",
     "prefer-stable": true,
     "repositories": {
+        "auth-client": {
+            "type": "path",
+            "url": "../auth.tiknix/packages/auth-client",
+            "options": {
+                "symlink": true
+            }
+        },
         "billing-client": {
             "type": "path",
             "url": "/var/www/html/default/billing.clicksimple/packages/billing-client"

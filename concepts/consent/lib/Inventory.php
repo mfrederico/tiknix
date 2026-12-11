@@ -30,9 +30,13 @@ class Inventory {
         $list = self::all();
         Settings::noteGroups(array_keys(Banner::inUse($list)));
         $dir = dirname($file);
-        // the list itself is good: a cache that cannot be written costs speed, not the page
-        if ((!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) || @file_put_contents($file . '.tmp', json_encode($list, JSON_UNESCAPED_SLASHES)) === false || !@rename($file . '.tmp', $file)) {
-            \Flight::get('log')->error("consent: cannot write {$file}: the list is read again on every page");
+        // Each write gets its own temporary name: two pages renewing the cache at the same moment both wrote ".tmp", the first
+        // renamed it away and the second found nothing to rename and said the cache could not be written (voidlux.com, about
+        // once a day). The list itself is good either way: a cache that cannot be written costs this page a second read.
+        $tmp = $file . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        if ((!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) || @file_put_contents($tmp, json_encode($list, JSON_UNESCAPED_SLASHES)) === false || !@rename($tmp, $file)) {
+            @unlink($tmp);
+            \Flight::get('log')->error("consent: cannot write {$file} (check that " . $dir . " exists and PHP can write it): this page read the list again, and so will the next until it can");
         }
         return $list;
     }

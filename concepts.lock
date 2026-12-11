@@ -10,12 +10,12 @@
             "enabled_at": "2026-11-06T23:48:38+00:00"
         },
         "consent": {
-            "version": "1.4.4",
+            "version": "1.4.5",
             "enabled": true,
             "source": "control-plane catalog",
-            "installed_at": "2026-11-03T16:20:16+00:00",
-            "hash": "sha256:e763a99d36447ef3de141af433dfee08fe543d65b4ed0d55205e68440649d198",
-            "enabled_at": "2026-11-03T16:20:16+00:00"
+            "installed_at": "2026-12-11T17:38:30+00:00",
+            "hash": "sha256:037c422980e756c739d5500286dccbe93614b4f76b02b23f4e84a633b8b6abfa",
+            "enabled_at": "2026-12-11T17:38:30+00:00"
         },
         "googleanalytics": {
             "version": "1.2.1",

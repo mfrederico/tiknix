@@ -1,7 +1,7 @@
 {
     "name": "consent",
-    "version": "1.4.4",
+    "version": "1.4.5",
     "source": "control-plane catalog",
-    "installed_at": "2026-11-03T16:20:16+00:00",
-    "bundle_sha256": "0eccbdf8189d4fb70596ad22ca423a91f13a0819adde698db56aa0a23d7720ef"
+    "installed_at": "2026-12-11T17:38:30+00:00",
+    "bundle_sha256": "3dd6f1960db391e1f81bdb1d7f6a2ece23fd896f5bc7e67839dc8cd4831acb33"
 }
